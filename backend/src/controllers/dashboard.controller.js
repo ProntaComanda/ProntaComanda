@@ -22,6 +22,7 @@ async function totaisDoPeriodo(inicio, fim) {
   const [pagamentos, [agg]] = await Promise.all([
     Pagamento.find({ createdAt: { $gte: inicio, $lte: fim }, estornado: false }).lean(),
     Comanda.aggregate([
+      { $match: { 'itens.lancadoEm': { $gte: inicio, $lte: fim } } }, // pré-filtro: só desenrola comandas do período
       { $unwind: '$itens' },
       { $match: { 'itens.lancadoEm': { $gte: inicio, $lte: fim } } },
       {
@@ -175,6 +176,7 @@ const statusPedidos = asyncHandler(async (req, res) => {
   const { inicio, fim } = limitesDoPeriodo(periodo, agora);
 
   const contagem = await Comanda.aggregate([
+    { $match: { 'itens.lancadoEm': { $gte: inicio.toDate(), $lte: fim.toDate() } } }, // pré-filtro: só desenrola comandas do período
     { $unwind: '$itens' },
     { $match: { 'itens.lancadoEm': { $gte: inicio.toDate(), $lte: fim.toDate() } } },
     {
@@ -201,14 +203,16 @@ const statusPedidos = asyncHandler(async (req, res) => {
   );
 });
 
-// GET /dashboard/top-produtos?periodo= — ordenado por faturamento (design
-// mostra o valor em R$ de cada produto, não só a quantidade).
+// GET /dashboard/top-produtos?periodo=&todos= — ordenado por faturamento (design
+// mostra o valor em R$ de cada produto, não só a quantidade). `todos=true` é o
+// botão "Ver todos" do card: mesmo período, sem limitar ao top 5.
 const topProdutos = asyncHandler(async (req, res) => {
   const agora = dayjs().tz(TIMEZONE);
-  const { periodo } = req.query;
+  const { periodo, todos } = req.query;
   const { inicio, fim } = limitesDoPeriodo(periodo, agora);
 
-  const ranking = await Comanda.aggregate([
+  const pipeline = [
+    { $match: { 'itens.lancadoEm': { $gte: inicio.toDate(), $lte: fim.toDate() } } }, // pré-filtro: só desenrola comandas do período
     { $unwind: '$itens' },
     {
       $match: {
@@ -225,8 +229,10 @@ const topProdutos = asyncHandler(async (req, res) => {
     },
     { $addFields: { valorTotal: { $round: ['$valorTotal', 2] } } },
     { $sort: { valorTotal: -1 } },
-    { $limit: 5 },
-  ]);
+  ];
+  if (!todos) pipeline.push({ $limit: 5 });
+
+  const ranking = await Comanda.aggregate(pipeline);
 
   res.json(
     ranking.map((r) => ({ nomeProduto: r._id, quantidade: r.quantidade, valorTotal: r.valorTotal }))

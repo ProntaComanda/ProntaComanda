@@ -10,4 +10,13 @@ const periodoQuery = z.object({
     .default('mes'),
 });
 
-module.exports = { periodoQuery };
+// Mesmo filtro de período, mais o botão "Ver todos" do card de Top Produtos
+// (sem isso, a lista fica sempre limitada ao top 5).
+const topProdutosQuery = periodoQuery.extend({
+  todos: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((v) => v === 'true'),
+});
+
+module.exports = { periodoQuery, topProdutosQuery };

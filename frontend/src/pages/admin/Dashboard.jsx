@@ -9,6 +9,7 @@ import PainelDashboard from '../../components/dashboard/PainelDashboard';
 import SecaoEquipe from '../../components/dashboard/SecaoEquipe';
 import SecaoEstatisticas from '../../components/dashboard/SecaoEstatisticas';
 import SeletorDesvio from '../../components/dashboard/SeletorDesvio';
+import TodosProdutosModal from '../../components/dashboard/TodosProdutosModal';
 import {
   Button,
   IconBag,
@@ -56,6 +57,7 @@ export default function Dashboard() {
   // antigos ficam até a resposta chegar; o PDF só libera quando já bateram)
   const [periodoCarregado, setPeriodoCarregado] = useState(null);
   const [gerandoPdf, setGerandoPdf] = useState(false);
+  const [modalTodosProdutos, setModalTodosProdutos] = useState(false);
   const funcionario = useAuthStore((s) => s.funcionario);
 
   // O gráfico "Faturamento por Mês" é sempre os últimos 12 meses — não muda
@@ -247,7 +249,20 @@ export default function Dashboard() {
         </div>
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <PainelDashboard titulo="Top 5 produtos">
+          <PainelDashboard
+            titulo="Top 5 produtos"
+            acao={
+              topProdutos.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setModalTodosProdutos(true)}
+                  className="text-xs font-semibold text-primary underline-offset-2 hover:underline"
+                >
+                  Ver todos
+                </button>
+              )
+            }
+          >
             <ListaBarras
               numerar
               vazio="Nenhum produto vendido neste período."
@@ -296,6 +311,14 @@ export default function Dashboard() {
         </div>
         <SecaoEquipe dados={equipe} tipoDesvio={tipoDesvio} />
       </div>
+
+      {modalTodosProdutos && (
+        <TodosProdutosModal
+          periodo={periodo}
+          periodoRotulo={periodoAtual.rotulo}
+          onFechar={() => setModalTodosProdutos(false)}
+        />
+      )}
     </AdminLayout>
   );
 }
