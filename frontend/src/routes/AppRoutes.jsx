@@ -3,21 +3,35 @@ import { Routes, Route } from 'react-router-dom';
 import RotaProtegida from './RotaProtegida';
 import AdminIndex from './AdminIndex';
 
-import Login from '../pages/Login';
 import CardapioPublico from '../pages/publico/CardapioPublico';
+import { Spinner } from '../components/ui';
 
-import DashboardAdmin from '../pages/admin/Dashboard';
-import CardapioAdmin from '../pages/admin/Cardapio';
-import MesasComandasAdmin from '../pages/admin/MesasComandas';
-import CozinhaAdmin from '../pages/admin/Cozinha';
-import FuncionariosAdmin from '../pages/admin/Funcionarios';
-import EstoqueAdmin from '../pages/admin/Estoque';
-import AuditoriaAdmin from '../pages/admin/Auditoria';
+// Telas de funcionário/admin carregam sob demanda (code splitting): o cliente que
+// abre o cardápio pelo QR code, no 4G do celular, não baixa mais o dashboard, os
+// gráficos e o resto do painel — só o cardápio. O cardápio público fica no bundle
+// principal de propósito: é a tela que mais precisa abrir rápido.
+const Login = lazy(() => import('../pages/Login'));
 
-import PainelKDS from '../pages/kds/PainelKDS';
+const DashboardAdmin = lazy(() => import('../pages/admin/Dashboard'));
+const CardapioAdmin = lazy(() => import('../pages/admin/Cardapio'));
+const MesasComandasAdmin = lazy(() => import('../pages/admin/MesasComandas'));
+const CozinhaAdmin = lazy(() => import('../pages/admin/Cozinha'));
+const FuncionariosAdmin = lazy(() => import('../pages/admin/Funcionarios'));
+const EstoqueAdmin = lazy(() => import('../pages/admin/Estoque'));
+const AuditoriaAdmin = lazy(() => import('../pages/admin/Auditoria'));
 
-import MapaMesasFuncionarios from '../pages/funcionarios/MapaMesas';
-import MesaFuncionarios from '../pages/funcionarios/Mesa';
+const PainelKDS = lazy(() => import('../pages/kds/PainelKDS'));
+
+const MapaMesasFuncionarios = lazy(() => import('../pages/funcionarios/MapaMesas'));
+const MesaFuncionarios = lazy(() => import('../pages/funcionarios/Mesa'));
+
+function CarregandoTela() {
+  return (
+    <div className="flex min-h-screen items-center justify-center text-ink-soft">
+      <Spinner label="Carregando" />
+    </div>
+  );
+}
 
 // Vitrine dos componentes base: só existe em desenvolvimento (npm run dev -> /ui-kit).
 const UiKit = import.meta.env.DEV ? lazy(() => import('../pages/dev/UiKit')) : null;
@@ -31,6 +45,7 @@ const PERFIS_ADMIN = ['administrador'];
 
 export default function AppRoutes() {
   return (
+    <Suspense fallback={<CarregandoTela />}>
     <Routes>
       <Route path="/login" element={<Login />} />
 
@@ -83,5 +98,6 @@ export default function AppRoutes() {
         <Route path="/admin/mesas" element={<MesasComandasAdmin />} />
       </Route>
     </Routes>
+    </Suspense>
   );
 }
