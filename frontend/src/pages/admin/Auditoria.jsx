@@ -10,6 +10,15 @@ import { mensagemErro } from '../../utils/erroApi';
 import { inteiro } from '../../utils/numero';
 
 const FILTROS_VAZIOS = { tipo: '', funcionario: '', de: '', ate: '' };
+const TRES_MESES_MS = 90 * 24 * 60 * 60 * 1000;
+
+// Funcionário desligado continua selecionável no filtro por 3 meses (pra achar
+// logs recentes dele com facilidade); depois disso some da lista pra não
+// acumular desligados sem fim conforme o estabelecimento cresce. Os registros
+// que ele já gerou continuam aparecendo na tabela normalmente — é só o filtro
+// que some. Se ele for religado, volta a aparecer na hora (ativo === true).
+const aindaVisivelNoFiltro = (f) =>
+  f.ativo || !f.desligadoEm || Date.now() - new Date(f.desligadoEm).getTime() < TRES_MESES_MS;
 
 const rotuloPerfil = (valor) => PERFIS.find((p) => p.valor === valor)?.rotulo ?? valor;
 
@@ -32,7 +41,7 @@ export default function Auditoria() {
       .catch(() => {});
     api
       .get('/funcionarios', { params: { ativo: 'todos' } })
-      .then((r) => setFuncionarios(r.data))
+      .then((r) => setFuncionarios(r.data.filter(aindaVisivelNoFiltro)))
       .catch(() => {});
   }, []);
 
@@ -103,6 +112,7 @@ export default function Auditoria() {
           {funcionarios.map((f) => (
             <option key={f._id} value={f._id}>
               {f.nome}
+              {!f.ativo ? ' (desligado)' : ''}
             </option>
           ))}
         </Select>
