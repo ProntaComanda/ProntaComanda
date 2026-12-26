@@ -20,7 +20,9 @@ const cardapio = asyncHandler(async (req, res) => {
 
   const [categorias, produtos] = await Promise.all([
     Categoria.find({ ativo: true }).sort({ ordem: 1, nome: 1 }).lean(),
-    Produto.find(filtroProdutos).lean(),
+    // só o nome do insumo (não é negócio do cliente ver saldo de estoque) —
+    // é o que vira a tag "ingrediente" no card do produto.
+    Produto.find(filtroProdutos).populate('insumosNecessarios.insumo', 'nome').lean(),
   ]);
 
   const porCategoria = new Map();

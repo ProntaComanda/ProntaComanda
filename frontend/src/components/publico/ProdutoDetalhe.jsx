@@ -20,6 +20,8 @@ export default function ProdutoDetalhe({
   const [observacao, setObservacao] = useState(observacaoNoCarrinho ?? '');
   const indisponivel = p.disponivel === false;
   const jaNoCarrinho = quantidadeNoCarrinho > 0;
+  // ingredientes vêm dos insumos vinculados (populado no /cardapio)
+  const ingredientes = (p.insumosNecessarios ?? []).map((i) => i.insumo?.nome).filter(Boolean);
 
   return (
     <div>
@@ -49,9 +51,9 @@ export default function ProdutoDetalhe({
           <p className="mt-1 text-2xl font-semibold">{dinheiro(p.preco)}</p>
           {p.descricao && <p className="mt-3 text-ink-soft">{p.descricao}</p>}
 
-          {p.ingredientes?.length > 0 && (
+          {ingredientes.length > 0 && (
             <ul className="mt-4 flex flex-wrap gap-2" aria-label="Ingredientes">
-              {p.ingredientes.map((ingrediente) => (
+              {ingredientes.map((ingrediente) => (
                 <li key={ingrediente} className="rounded-full bg-muted px-3 py-1 text-xs font-semibold text-ink-soft">
                   {ingrediente}
                 </li>

@@ -10,7 +10,9 @@ const MAX_TAGS = 3;
 export default function ProdutoCard({ produto: p, onEditar, onRemover, onDisponibilidade, onFoto }) {
   const inputFotoRef = useRef(null);
   const indisponivel = p.disponivel === false;
-  const tags = p.ingredientes ?? [];
+  // tags vêm dos insumos vinculados (populado): não existe mais ingrediente
+  // em texto livre separado do estoque.
+  const tags = (p.insumosNecessarios ?? []).map((i) => i.insumo?.nome).filter(Boolean);
   const esmaecido = indisponivel && 'opacity-60';
 
   return (

@@ -18,7 +18,7 @@
 require('dotenv').config();
 const argon2 = require('argon2');
 const mongoose = require('mongoose');
-const { Funcionario, Categoria, Produto, Mesa } = require('../src/models');
+const { Funcionario, Categoria, Produto, Mesa, Insumo } = require('../src/models');
 
 // ---------------------------------------------------------------------------
 // Dados
@@ -44,7 +44,7 @@ const CARDAPIO = [
         preco: 28,
         setor: 'cozinha',
         tempoPreparoMinutos: 15,
-        ingredientes: ['Pão', 'Carne', 'Queijo', 'Alface', 'Tomate'],
+        insumos: ['Pão', 'Carne', 'Queijo', 'Alface', 'Tomate'],
       },
       {
         nome: 'X-Bacon',
@@ -52,7 +52,7 @@ const CARDAPIO = [
         preco: 32,
         setor: 'cozinha',
         tempoPreparoMinutos: 15,
-        ingredientes: ['Pão', 'Carne', 'Bacon', 'Cheddar'],
+        insumos: ['Pão', 'Carne', 'Bacon', 'Cheddar'],
       },
       {
         nome: 'X-Salada',
@@ -60,7 +60,7 @@ const CARDAPIO = [
         preco: 26,
         setor: 'cozinha',
         tempoPreparoMinutos: 15,
-        ingredientes: ['Pão', 'Carne', 'Queijo', 'Alface', 'Tomate', 'Maionese'],
+        insumos: ['Pão', 'Carne', 'Queijo', 'Alface', 'Tomate', 'Maionese'],
       },
       {
         nome: 'Frango Crocante',
@@ -68,7 +68,7 @@ const CARDAPIO = [
         preco: 30,
         setor: 'cozinha',
         tempoPreparoMinutos: 18,
-        ingredientes: ['Pão', 'Frango', 'Alface', 'Maionese'],
+        insumos: ['Pão', 'Frango', 'Alface', 'Maionese'],
       },
     ],
   },
@@ -204,7 +204,40 @@ async function criarFuncionarios(senha) {
   return { criados, jaExistiam };
 }
 
-async function criarCardapio() {
+// Insumos reais por trás dos produtos do cardápio de exemplo: o produto não
+// carrega mais "ingrediente" em texto solto, só vínculo com um insumo de
+// verdade (é o que faz a disponibilidade em tempo real (RF22) funcionar).
+// Nome do insumo -> unidade/saldo inicial.
+const INSUMOS_BASE = {
+  Pão: { unidade: 'un', saldoAtual: 100, saldoMinimo: 20 },
+  Carne: { unidade: 'un', saldoAtual: 100, saldoMinimo: 20 },
+  Queijo: { unidade: 'kg', saldoAtual: 10, saldoMinimo: 2 },
+  Alface: { unidade: 'kg', saldoAtual: 5, saldoMinimo: 1 },
+  Tomate: { unidade: 'kg', saldoAtual: 5, saldoMinimo: 1 },
+  Bacon: { unidade: 'kg', saldoAtual: 8, saldoMinimo: 2 },
+  Cheddar: { unidade: 'kg', saldoAtual: 6, saldoMinimo: 1 },
+  Maionese: { unidade: 'kg', saldoAtual: 4, saldoMinimo: 1 },
+  Frango: { unidade: 'kg', saldoAtual: 15, saldoMinimo: 3 },
+};
+
+async function criarInsumosBase() {
+  const resumo = { criados: 0, jaExistiam: 0 };
+  const porNome = new Map();
+
+  for (const [nome, dados] of Object.entries(INSUMOS_BASE)) {
+    let insumo = await Insumo.findOne({ nome, ativo: true });
+    if (insumo) {
+      resumo.jaExistiam++;
+    } else {
+      insumo = await Insumo.create({ nome, ...dados });
+      resumo.criados++;
+    }
+    porNome.set(nome, insumo);
+  }
+  return { resumo, porNome };
+}
+
+async function criarCardapio(insumosPorNome) {
   const resumo = {
     categorias: { criados: 0, jaExistiam: 0 },
     produtos: { criados: 0, jaExistiam: 0 },
@@ -219,12 +252,16 @@ async function criarCardapio() {
       resumo.categorias.criados++;
     }
 
-    for (const produto of grupo.produtos) {
+    for (const { insumos, ...produto } of grupo.produtos) {
       if (await Produto.exists({ nome: produto.nome })) {
         resumo.produtos.jaExistiam++;
         continue;
       }
-      await Produto.create({ ...produto, categoria: categoria._id });
+      const insumosNecessarios = (insumos ?? []).map((nome) => ({
+        insumo: insumosPorNome.get(nome)._id,
+        quantidade: 1,
+      }));
+      await Produto.create({ ...produto, categoria: categoria._id, insumosNecessarios });
       resumo.produtos.criados++;
     }
   }
@@ -263,12 +300,14 @@ async function main() {
   console.log(`\nBanco: ${mongoose.connection.name}\n`);
 
   const funcionarios = await criarFuncionarios(senha);
-  const cardapio = await criarCardapio();
+  const { resumo: insumosResumo, porNome: insumosPorNome } = await criarInsumosBase();
+  const cardapio = await criarCardapio(insumosPorNome);
   const mesasResumo = await criarMesas(mesas);
 
   const linha = (rotulo, r) =>
     console.log(`  ${rotulo.padEnd(14)} ${r.criados} criado(s), ${r.jaExistiam} já existia(m)`);
   linha('Funcionários', funcionarios);
+  linha('Insumos', insumosResumo);
   linha('Categorias', cardapio.categorias);
   linha('Produtos', cardapio.produtos);
   linha('Mesas', mesasResumo);

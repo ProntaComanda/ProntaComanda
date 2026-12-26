@@ -43,12 +43,25 @@ const imagemUrl = z
     'Informe um link http(s) válido.'
   );
 
-// Tags do card (Pão, Carne...). Remove repetidas sem diferenciar maiúsculas.
-const ingredientes = z
-  .array(z.string().trim().min(1, 'Ingrediente vazio.').max(30, 'Ingrediente muito longo.'))
-  .max(20, 'Máximo de 20 ingredientes.')
-  .transform((lista) =>
-    lista.filter((v, i) => lista.findIndex((x) => x.toLowerCase() === v.toLowerCase()) === i)
+const mongoId = z.string().regex(/^[0-9a-fA-F]{24}$/, 'Insumo inválido.');
+
+// Insumos que o produto consome (1 unidade vendida = `quantidade` de cada insumo).
+// É a ÚNICA fonte de "ingredientes" do produto: as tags do card vêm daqui
+// (populado), em vez de um campo de texto livre separado do estoque.
+const insumosNecessarios = z
+  .array(
+    z.object({
+      insumo: mongoId,
+      quantidade: z
+        .number({ invalid_type_error: 'Quantidade deve ser um número.' })
+        .positive('Quantidade deve ser maior que zero.')
+        .max(99999, 'Quantidade muito alta.'),
+    })
+  )
+  .max(30, 'Máximo de 30 insumos por produto.')
+  .refine(
+    (lista) => new Set(lista.map((i) => i.insumo)).size === lista.length,
+    'Cada insumo só pode aparecer uma vez na lista.'
   );
 
 const setor = z.enum(['cozinha', 'bar'], {
@@ -71,7 +84,7 @@ const criarProdutoSchema = z.object({
   categoria: idMongo,
   preco,
   descricao: z.preprocess(vazioParaUndefined, descricao.optional()),
-  ingredientes: ingredientes.optional(),
+  insumosNecessarios: insumosNecessarios.optional(),
   imagemUrl: z.preprocess(vazioParaUndefined, imagemUrl.optional()),
   setor: setor.optional(), // sem setor => "cozinha" (padrão do model)
   tempoPreparoMinutos: z.preprocess(vazioParaUndefined, tempoPreparoMinutos.optional()),
@@ -85,7 +98,7 @@ const atualizarProdutoSchema = z
     categoria: idMongo.optional(),
     preco: preco.optional(),
     descricao: z.preprocess(vazioParaNull, descricao.nullable().optional()),
-    ingredientes: ingredientes.optional(),
+    insumosNecessarios: insumosNecessarios.optional(),
     imagemUrl: z.preprocess(vazioParaNull, imagemUrl.nullable().optional()),
     setor: setor.optional(),
     tempoPreparoMinutos: z.preprocess(vazioParaNull, tempoPreparoMinutos.nullable().optional()),

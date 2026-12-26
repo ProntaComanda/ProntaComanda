@@ -20,7 +20,10 @@ export function produtoCombinaComBusca(produto, busca, categoria = '') {
     .filter(Boolean);
   if (termos.length === 0) return true;
 
-  const texto = normalizar([produto.nome, produto.descricao, categoria, ...(produto.ingredientes ?? [])].join(' '));
+  const nomesInsumos = (produto.insumosNecessarios ?? [])
+    .map((i) => i.insumo?.nome)
+    .filter(Boolean);
+  const texto = normalizar([produto.nome, produto.descricao, categoria, ...nomesInsumos].join(' '));
   const [inteiro, centavos] = Number(produto.preco ?? 0).toFixed(2).split('.');
 
   return termos.every((termo) => {

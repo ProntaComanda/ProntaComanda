@@ -5,7 +5,10 @@ const { Schema, model } = require('mongoose');
  * RF22 - Alerta de Ruptura em Tempo Real
  *
  * Reflete o card de produto visto no cardápio digital: nome, descrição,
- * "tags" de ingredientes (Pão, Carne, Queijo...), preço e foto.
+ * preço e foto. As "tags" mostradas no card (Pão, Carne, Queijo...) vêm
+ * direto de `insumosNecessarios` (populado) — não existe mais um campo de
+ * ingredientes em texto livre separado do estoque, pra não ter como cadastrar
+ * um produto com "ingrediente" que não é um insumo de verdade do sistema.
  */
 const produtoSchema = new Schema(
   {
@@ -23,16 +26,14 @@ const produtoSchema = new Schema(
     // RF06 - tempo esperado de preparo, base do semáforo do KDS (opcional).
     tempoPreparoMinutos: { type: Number, min: 1, max: 240 },
 
-    // Tags exibidas no card (Pão, Carne, Queijo, Alface, Tomate, Maionese...)
-    ingredientes: [{ type: String, trim: true }],
-
     // RF22 - controla se o item some/desativa nos botões em tempo real
     // quando o insumo vinculado zera (ver Insumo.js / MovimentacaoEstoque.js).
+    // Também é a fonte das tags exibidas no card (nome de cada insumo).
     disponivel: { type: Boolean, default: true },
     insumosNecessarios: [
       {
-        insumo: { type: Schema.Types.ObjectId, ref: 'Insumo' },
-        quantidade: { type: Number, min: 0 }, // consumo do insumo por unidade vendida
+        insumo: { type: Schema.Types.ObjectId, ref: 'Insumo', required: true },
+        quantidade: { type: Number, required: true, min: 0.001 }, // consumo do insumo por unidade vendida
       },
     ],
 

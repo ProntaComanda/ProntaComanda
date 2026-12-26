@@ -2,8 +2,20 @@ const asyncHandler = require('../utils/asyncHandler');
 const AppError = require('../utils/AppError');
 const escaparRegex = require('../utils/escaparRegex');
 const logger = require('../utils/logger');
-const { Produto, Categoria, LogAuditoria } = require('../models');
+const { calcularDisponibilidade } = require('../utils/disponibilidade');
+const { Produto, Categoria, Insumo, LogAuditoria } = require('../models');
 const { PASTA_PUBLICA } = require('../middlewares/uploadImagem.middleware');
+
+/** Só deixa vincular insumo que existe e está ativo — "insumo" digitado à
+ * mão, apagado ou de outro estabelecimento nunca entra no produto. */
+async function garantirInsumosValidos(insumosNecessarios) {
+  if (!insumosNecessarios?.length) return;
+  const ids = insumosNecessarios.map((i) => i.insumo);
+  const validos = await Insumo.countDocuments({ _id: { $in: ids }, ativo: true });
+  if (validos !== new Set(ids).size) {
+    throw new AppError('Um ou mais insumos informados não existem ou estão inativos.', 400);
+  }
+}
 
 /**
  * RF03 - Gestão de Cardápio (CRUD) - produtos
@@ -68,13 +80,17 @@ const listar = asyncHandler(async (req, res) => {
   if (disponivel) filtro.disponivel = disponivel === 'true';
   if (busca) filtro.nome = { $regex: busca, $options: 'i' }; // acha por trecho: "burg" => "X-Burger"
 
-  const produtos = await Produto.find(filtro).populate('categoria', 'nome');
+  const produtos = await Produto.find(filtro)
+    .populate('categoria', 'nome')
+    .populate('insumosNecessarios.insumo', 'nome unidade saldoAtual ativo');
   res.json(produtos.sort(porNome));
 });
 
 // GET /produtos/:id
 const obter = asyncHandler(async (req, res) => {
-  const produto = await Produto.findById(req.params.id).populate('categoria', 'nome');
+  const produto = await Produto.findById(req.params.id)
+    .populate('categoria', 'nome')
+    .populate('insumosNecessarios.insumo', 'nome unidade saldoAtual ativo');
   if (!produto || (!produto.ativo && !eAdmin(req))) {
     throw new AppError('Produto não encontrado.', 404);
   }
@@ -85,8 +101,15 @@ const obter = asyncHandler(async (req, res) => {
 const criar = asyncHandler(async (req, res) => {
   await exigirCategoriaAtiva(req.body.categoria);
   await garantirNomeLivre(req.body.nome, req.body.categoria);
+  await garantirInsumosValidos(req.body.insumosNecessarios);
 
-  const produto = await Produto.create(req.body);
+  // Estoque manda na disponibilidade: só fica "disponível" se o admin não
+  // marcou false E todos os insumos vinculados tiverem saldo > 0 agora.
+  const disponivelPorEstoque = await calcularDisponibilidade(req.body.insumosNecessarios);
+  const produto = await Produto.create({
+    ...req.body,
+    disponivel: (req.body.disponivel ?? true) && disponivelPorEstoque,
+  });
   await auditar(req, 'produto_criado', produto, { preco: produto.preco, setor: produto.setor });
 
   avisar(req, produto);
@@ -105,9 +128,23 @@ const atualizar = asyncHandler(async (req, res) => {
   if (alvo.ativo && (dados.nome !== undefined || dados.categoria !== undefined)) {
     await garantirNomeLivre(dados.nome ?? alvo.nome, categoriaFinal, alvo._id);
   }
+  if (dados.insumosNecessarios !== undefined) await garantirInsumosValidos(dados.insumosNecessarios);
 
   // null => limpa o campo (remove do documento)
   const set = { ...dados };
+
+  // Só recalcula a disponibilidade "pelo estoque" quando algo que a afeta
+  // realmente mudou nesta requisição (vínculo de insumo ou o toggle manual);
+  // fora isso, quem decide é o módulo de estoque em tempo real (não aqui).
+  let disponivelPorEstoqueMudou = false;
+  if (dados.insumosNecessarios !== undefined || dados.disponivel !== undefined) {
+    const insumosFinal = dados.insumosNecessarios ?? alvo.insumosNecessarios;
+    const disponivelPorEstoque = await calcularDisponibilidade(insumosFinal);
+    const disponivelDesejado = dados.disponivel ?? alvo.disponivel;
+    set.disponivel = disponivelDesejado && disponivelPorEstoque;
+    disponivelPorEstoqueMudou = set.disponivel !== alvo.disponivel;
+  }
+
   const unset = {};
   for (const campo of ['descricao', 'imagemUrl', 'tempoPreparoMinutos']) {
     if (set[campo] === null) {
@@ -127,14 +164,24 @@ const atualizar = asyncHandler(async (req, res) => {
   if (dados.preco !== undefined && dados.preco !== alvo.preco) {
     await auditar(req, 'produto_preco_alterado', alvo, { de: alvo.preco, para: dados.preco });
   }
+  if (disponivelPorEstoqueMudou) {
+    await auditar(req, 'produto_disponibilidade_alterada', alvo, { disponivel: set.disponivel });
+  }
+
+  // normaliza pra comparar sem depender de ordem/ObjectId vs string/_id de subdocumento
+  const normalizarInsumos = (lista) =>
+    (lista ?? [])
+      .map((i) => `${i.insumo}:${i.quantidade}`)
+      .sort()
+      .join('|');
 
   // A tela manda todos os campos a cada edição, então só entra na auditoria o
-  // que de fato mudou (o preço tem registro próprio, com valor antes/depois).
+  // que de fato mudou (preço e disponibilidade já têm registro próprio, acima).
   const alterados = Object.keys(dados).filter((campo) => {
-    if (campo === 'preco') return false;
+    if (campo === 'preco' || campo === 'disponivel') return false;
     const novo = dados[campo];
     const antigo = alvo[campo];
-    if (campo === 'ingredientes') return JSON.stringify(novo) !== JSON.stringify(antigo ?? []);
+    if (campo === 'insumosNecessarios') return normalizarInsumos(novo) !== normalizarInsumos(antigo);
     if (novo === null) return antigo !== undefined && antigo !== null;
     return String(novo) !== String(antigo);
   });
@@ -152,6 +199,15 @@ const alterarDisponibilidade = asyncHandler(async (req, res) => {
   if (disponivel && !alvo.ativo) {
     throw new AppError(
       'Este produto está inativo. Reative-o antes de marcá-lo como disponível.',
+      409
+    );
+  }
+
+  // Não dá pra "ligar" manualmente um produto com insumo zerado: o estoque
+  // sempre vence (pra desligar, o toggle manual sempre vence).
+  if (disponivel && !(await calcularDisponibilidade(alvo.insumosNecessarios))) {
+    throw new AppError(
+      'Um dos insumos deste produto está zerado. Reponha o estoque antes de marcá-lo como disponível.',
       409
     );
   }
@@ -192,9 +248,12 @@ const reativar = asyncHandler(async (req, res) => {
   }
   await garantirNomeLivre(alvo.nome, alvo.categoria, alvo._id);
 
+  // reativa disponível só se o estoque também permitir (insumo pode ter
+  // ficado zerado justamente enquanto o produto estava inativo).
+  const disponivel = await calcularDisponibilidade(alvo.insumosNecessarios);
   const atualizado = await Produto.findByIdAndUpdate(
     alvo._id,
-    { ativo: true, disponivel: true },
+    { ativo: true, disponivel },
     { new: true }
   );
   await auditar(req, 'produto_reativado', alvo);

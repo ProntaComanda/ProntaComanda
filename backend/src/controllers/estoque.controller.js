@@ -3,7 +3,8 @@ const AppError = require('../utils/AppError');
 const escaparRegex = require('../utils/escaparRegex');
 const logger = require('../utils/logger');
 const { calcularMovimentacao } = require('../utils/quantidade');
-const { Insumo, MovimentacaoEstoque, Produto, LogAuditoria } = require('../models');
+const { atualizarDisponibilidadeProdutosDoInsumo } = require('../utils/disponibilidade');
+const { Insumo, MovimentacaoEstoque, LogAuditoria } = require('../models');
 
 /**
  * RF10 - Gestão e Entrada de Estoque
@@ -129,24 +130,11 @@ const movimentar = asyncHandler(async (req, res) => {
     });
   }
 
-  // RF22 - zerou o insumo => desativa os produtos que dependem dele, em
-  // todos os dispositivos simultaneamente. Volta a ficar disponível quando
-  // o saldo sai de 0 de novo (reposição), sem exigir ação manual no produto.
+  // RF22 - saldo cruzou o zero (pra qualquer lado) => reavalia a
+  // disponibilidade dos produtos que usam este insumo, em todos os
+  // dispositivos simultaneamente.
   if (saldoAnterior !== novoSaldo && (saldoAnterior === 0) !== (novoSaldo === 0)) {
-    const disponivel = novoSaldo > 0;
-    const produtosAfetados = await Produto.find({
-      'insumosNecessarios.insumo': insumo._id,
-      ativo: true,
-    });
-    if (produtosAfetados.length) {
-      await Produto.updateMany(
-        { _id: { $in: produtosAfetados.map((p) => p._id) } },
-        { disponivel }
-      );
-      produtosAfetados.forEach((p) =>
-        req.io?.emit('produto:atualizado', { ...p.toObject(), disponivel })
-      );
-    }
+    await atualizarDisponibilidadeProdutosDoInsumo(insumo._id, req.io);
   }
 
   res.json(insumo);
