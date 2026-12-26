@@ -12,9 +12,16 @@ const TIPOS_AUDITORIA = [
   'funcionario_atualizado',
   'funcionario_desligado',
   'funcionario_reativado',
+  'produto_criado',
+  'produto_atualizado',
   'produto_preco_alterado',
+  'produto_disponibilidade_alterada',
   'produto_inativado',
   'produto_reativado',
+  'categoria_criada',
+  'categoria_atualizada',
+  'categoria_inativada',
+  'categoria_reativada',
 ];
 
 /**

@@ -1,7 +1,8 @@
 const asyncHandler = require('../utils/asyncHandler');
 const AppError = require('../utils/AppError');
 const escaparRegex = require('../utils/escaparRegex');
-const { Categoria, Produto } = require('../models');
+const logger = require('../utils/logger');
+const { Categoria, Produto, LogAuditoria } = require('../models');
 
 /**
  * RF03 - Gestão de Cardápio: categorias (Entrada, Principais, Sobremesa...)
@@ -9,6 +10,20 @@ const { Categoria, Produto } = require('../models');
  */
 
 const eAdmin = (req) => req.funcionario?.perfil === 'administrador';
+
+async function auditar(req, tipo, categoria, detalhes = {}) {
+  try {
+    await LogAuditoria.create({
+      tipo,
+      funcionario: req.funcionario._id,
+      entidade: 'Categoria',
+      entidadeId: categoria._id,
+      detalhes: { categoria: categoria.nome, ...detalhes },
+    });
+  } catch (err) {
+    logger.error('Falha ao gravar auditoria de categoria', { error: err.message });
+  }
+}
 
 async function buscarOu404(id) {
   const categoria = await Categoria.findById(id);
@@ -56,7 +71,10 @@ const criar = asyncHandler(async (req, res) => {
     ordem = ultima ? ultima.ordem + 1 : 0;
   }
 
-  res.status(201).json(await Categoria.create({ nome, ordem }));
+  const categoria = await Categoria.create({ nome, ordem });
+  await auditar(req, 'categoria_criada', categoria);
+
+  res.status(201).json(categoria);
 });
 
 // PUT /categorias/:id
@@ -73,6 +91,13 @@ const atualizar = asyncHandler(async (req, res) => {
     new: true,
     runValidators: true,
   });
+
+  // só entra na auditoria o que de fato mudou (mesmo critério do produto)
+  const alterados = Object.keys(req.body).filter(
+    (campo) => String(req.body[campo]) !== String(alvo[campo])
+  );
+  if (alterados.length) await auditar(req, 'categoria_atualizada', alvo, { campos: alterados });
+
   res.json(atualizada);
 });
 
@@ -92,6 +117,7 @@ const inativar = asyncHandler(async (req, res) => {
   }
 
   await Categoria.findByIdAndUpdate(alvo._id, { ativo: false });
+  await auditar(req, 'categoria_inativada', alvo);
   res.status(204).send();
 });
 
@@ -102,7 +128,9 @@ const reativar = asyncHandler(async (req, res) => {
 
   await garantirNomeLivre(alvo.nome, alvo._id);
 
-  res.json(await Categoria.findByIdAndUpdate(alvo._id, { ativo: true }, { new: true }));
+  const atualizada = await Categoria.findByIdAndUpdate(alvo._id, { ativo: true }, { new: true });
+  await auditar(req, 'categoria_reativada', alvo);
+  res.json(atualizada);
 });
 
 module.exports = { listar, obter, criar, atualizar, inativar, reativar };
