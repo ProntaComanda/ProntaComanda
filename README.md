@@ -392,7 +392,7 @@ Duplicidade (CPF, e-mail, nome, número de mesa) devolve 409.
 | | `POST /mesas`, `DELETE /mesas/:id`, `PATCH /mesas/:id/reabrir` | administrador |
 | | `POST /mesas/:id/abrir`, `PATCH /mesas/:id/solicitar-fechamento` | garçom, caixa, administrador |
 | Comandas | `GET /comandas/mesa/:mesaId`, `GET /comandas/produtos/:produtoId/sugestoes` | qualquer perfil logado |
-| | `POST /comandas/abrir`, `POST /comandas/:id/itens`, `POST /comandas/:id/transferir` | garçom, caixa, administrador |
+| | `POST /comandas/abrir`, `POST /comandas/:id/itens`, `POST /comandas/:id/itens/lote`, `POST /comandas/:id/transferir` | garçom, caixa, administrador |
 | | `GET /comandas/kds?setor=`, `PATCH /comandas/:id/avancar-status?setor=`, `PATCH /comandas/:id/itens/:itemId/status` | cozinha, bar, administrador |
 | | `PATCH /comandas/:id/itens/:itemId/estornar` | caixa, administrador |
 | | `PATCH /comandas/:id/desconto` | administrador |
@@ -488,24 +488,17 @@ rotas (não há rota de PDF no backend).
 
 ## O que ainda falta
 
-**Backend: validações que o sistema ainda não faz** (comportamentos encontrados ao
-testar a API; ficam como pendência, e o ideal é corrigi-los antes de uso real):
-- **Desconto sem limite:** aceita percentual acima de 100 ou negativo.
-- **Comanda já paga pode ser alterada:** desconto, estorno e transferência de itens
-  ainda funcionam depois do fechamento (o certo seria exigir comanda aberta ou
-  reabrir a mesa antes).
-- **Status do KDS sem validação:** `PATCH /comandas/:id/itens/:itemId/status` aceita
-  qualquer texto (um status inválido impede fechar a comanda, porque o pagamento
-  passa a falhar) e permite voltar para trás.
-- **Estorno:** o motivo é obrigatório, mas aceita 1 caractere.
-- **Rotas de comanda sem validação Zod:** o lançamento de item aceita quantidade
-  fracionada ou enorme e observação de tamanho ilimitado.
-- **Socket.io sem login:** qualquer cliente conectado consegue entrar nas salas
-  internas (KDS, mapa de mesas, pedidos de cliente) e receber os eventos.
+**Backend: validações** — as lacunas encontradas ao testar a API (desconto acima
+de 100% ou negativo, alteração de comanda já fechada, status do KDS inválido ou
+voltando uma etapa, motivo de estorno de 1 caractere, rotas de comanda sem Zod,
+Socket.io sem login) foram corrigidas: ver `schemas/comanda.schema.js` e
+`sockets/index.js` (a conexão exige a sessão e cada sala só aceita os perfis
+dela).
 
 **Backend: funcionalidades**
-- **Ficha técnica:** `insumosNecessarios` existe no produto, mas o lançamento
-  de item ainda não dá baixa no estoque (hoje só o ajuste manual mexe no saldo).
+- **Ficha técnica:** o estoque já baixa sozinho quando o item sai **pronto** da
+  cozinha/bar (usa o snapshot de `insumosNecessarios` gravado no lançamento).
+  Falta devolver o insumo ao estoque se um item já pronto for estornado depois.
 - **Reabertura por comanda:** a reabertura (RF12) é por mesa; fechar por
   engano uma comanda avulsa enquanto a mesa continua ocupada ainda não tem
   como ser desfeito.
@@ -570,3 +563,6 @@ testar a API; ficam como pendência, e o ideal é corrigi-los antes de uso real)
 | Arquivo | Assunto |
 |---|---|
 | [`k8s/README.md`](k8s/README.md) | Kubernetes: passo a passo, roteiro de demonstração e problemas comuns |
+
+
+081.429.960-14
