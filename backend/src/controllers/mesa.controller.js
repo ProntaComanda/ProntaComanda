@@ -1,6 +1,7 @@
 const asyncHandler = require('../utils/asyncHandler');
 const AppError = require('../utils/AppError');
 const logger = require('../utils/logger');
+const { proximoNumeroLivre } = require('../utils/numeroComanda');
 const { Mesa, Comanda, Pagamento, LogAuditoria } = require('../models');
 
 // RF04 - Mapa de Mesas Geral
@@ -75,10 +76,9 @@ const abrir = asyncHandler(async (req, res) => {
   mesa.abertaPor = req.funcionario._id;
   await mesa.save();
 
-  const totalComandas = await Comanda.countDocuments({ mesa: mesa._id });
   const comanda = await Comanda.create({
     mesa: mesa._id,
-    numero: totalComandas + 1,
+    numero: await proximoNumeroLivre(mesa._id),
     abertaPor: req.funcionario._id,
   });
 

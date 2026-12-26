@@ -1,5 +1,6 @@
 const asyncHandler = require('../utils/asyncHandler');
 const AppError = require('../utils/AppError');
+const { proximoNumeroLivre } = require('../utils/numeroComanda');
 const { Mesa, Comanda, Produto, PedidoCliente } = require('../models');
 
 // Fila de pedidos de cliente aguardando confirmação (mais antigo primeiro).
@@ -56,10 +57,9 @@ const aceitar = asyncHandler(async (req, res) => {
   try {
     comanda = await Comanda.findOne({ mesa: mesa._id, status: 'aberta' }).sort({ abertaEm: -1 });
     if (!comanda) {
-      const total = await Comanda.countDocuments({ mesa: mesa._id });
       comanda = new Comanda({
         mesa: mesa._id,
-        numero: total + 1,
+        numero: await proximoNumeroLivre(mesa._id),
         abertaPor: req.funcionario._id,
       });
     }
@@ -71,6 +71,11 @@ const aceitar = asyncHandler(async (req, res) => {
         nomeProduto: p.nome,
         precoUnitario: p.preco,
         tempoPreparoMinutos: p.tempoPreparoMinutos ?? null,
+        // snapshot da ficha técnica: sem isto o pedido do cliente nunca daria baixa no estoque
+        insumosNecessarios: p.insumosNecessarios.map((i) => ({
+          insumo: i.insumo,
+          quantidade: i.quantidade,
+        })),
         quantidade: item.quantidade,
         observacao: item.observacao,
         setorPreparo: p.setor ?? 'cozinha',

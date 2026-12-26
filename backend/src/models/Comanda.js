@@ -10,6 +10,20 @@ const itemComandaSchema = new Schema(
     precoUnitario: { type: Number, required: true, min: 0 },
     tempoPreparoMinutos: { type: Number, default: null },
 
+    // Snapshot do que o produto consumia DE INSUMO no momento do lançamento
+    // (igual a nomeProduto/precoUnitario acima): se a receita do produto
+    // mudar depois, não altera itens já lançados. É o que a baixa automática
+    // de estoque usa quando o item sai "pronto" da cozinha/bar.
+    insumosNecessarios: [
+      {
+        insumo: { type: Schema.Types.ObjectId, ref: 'Insumo' },
+        quantidade: { type: Number, min: 0 }, // por unidade vendida (multiplica por `quantidade` do item)
+      },
+    ],
+    // Trava pra nunca descontar o mesmo item duas vezes do estoque, mesmo que
+    // o status "pronto" seja setado de novo por engano ou duas vezes em paralelo.
+    baixaEstoqueFeita: { type: Boolean, default: false },
+
     quantidade: { type: Number, required: true, min: 1, default: 1 },
     observacao: { type: String, trim: true }, // ex: "Sem cebola", "Ao ponto"
 
@@ -86,6 +100,8 @@ const comandaSchema = new Schema(
 
 comandaSchema.index({ mesa: 1, status: 1 });
 comandaSchema.index({ 'itens.statusKDS': 1 }); // consultas do KDS (Novos/Em preparo/Prontos)
+comandaSchema.index({ 'itens.lancadoEm': 1 }); // dashboard/estatísticas: itens por período
+comandaSchema.index({ status: 1, fechadaEm: 1 }); // comandas fechadas por período
 
 module.exports = {
   Comanda: model('Comanda', comandaSchema),
