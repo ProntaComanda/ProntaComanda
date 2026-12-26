@@ -28,7 +28,13 @@ function valorValido(valor) {
  */
 export default function PagamentoModal({ titulo, descricao, total, onConfirmar, onFechar }) {
   const proximoId = useRef(1);
-  const [linhas, setLinhas] = useState([{ id: 0, tipo: 'dinheiro', valor: dinheiroCampo(total) }]);
+  // Mesa/comanda sem nenhum item lançado fecha em R$ 0,00: não há o que
+  // receber, então nem mostra campo de valor (não dá pra validar "positivo"
+  // e cobrar que o usuário digite 1 centavo numa conta que já é zero).
+  const semValorAReceber = total === 0;
+  const [linhas, setLinhas] = useState(
+    semValorAReceber ? [] : [{ id: 0, tipo: 'dinheiro', valor: dinheiroCampo(total) }]
+  );
   const [erro, setErro] = useState('');
   const [enviando, setEnviando] = useState(false);
 
@@ -37,7 +43,7 @@ export default function PagamentoModal({ titulo, descricao, total, onConfirmar, 
   const recebido = arredondar(valores.filter(Number.isFinite).reduce((soma, v) => soma + v, 0));
   const falta = arredondar(Math.max(0, total - recebido));
   const troco = arredondar(Math.max(0, recebido - total));
-  const podeConfirmar = todosValidos && falta === 0 && !enviando;
+  const podeConfirmar = semValorAReceber ? !enviando : todosValidos && falta === 0 && !enviando;
 
   const alterar = (id, campos) =>
     setLinhas((atual) => atual.map((l) => (l.id === id ? { ...l, ...campos } : l)));
@@ -83,6 +89,13 @@ export default function PagamentoModal({ titulo, descricao, total, onConfirmar, 
         <span className="font-display text-2xl tabular-nums">{dinheiro(total)}</span>
       </div>
 
+      {semValorAReceber ? (
+        <p className="mt-4 rounded-md bg-muted px-4 py-3 text-sm text-ink-soft">
+          Nenhum item foi lançado nesta {descricao?.includes('comanda') ? 'comanda' : 'mesa'}: não há
+          valor a receber. Pode confirmar para encerrar.
+        </p>
+      ) : (
+        <>
       <ul className="mt-4 space-y-2">
         {linhas.map((linha, i) => (
           <li key={linha.id} className="grid grid-cols-[8rem_1fr_auto] items-start gap-2">
@@ -151,6 +164,8 @@ export default function PagamentoModal({ titulo, descricao, total, onConfirmar, 
           </div>
         )}
       </dl>
+        </>
+      )}
 
       {erro && (
         <p role="alert" className="mt-3 text-sm text-danger-ink">

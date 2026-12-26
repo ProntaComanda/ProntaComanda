@@ -25,10 +25,10 @@ const metodoSchema = z.object({
 });
 
 const fecharPagamentoSchema = z.object({
-  metodos: z
-    .array(metodoSchema)
-    .min(1, 'Informe ao menos um método de pagamento.')
-    .max(5, 'Máximo de 5 métodos por pagamento.'),
+  // Mesa/comanda sem nenhum item lançado fecha com total R$ 0,00: nesse caso
+  // não há o que receber, então `metodos` pode vir vazio (o controller barra
+  // no 409 de "valor insuficiente" se o total real não for mesmo zero).
+  metodos: z.array(metodoSchema).max(5, 'Máximo de 5 métodos por pagamento.'),
 });
 
 module.exports = { fecharPagamentoSchema };
