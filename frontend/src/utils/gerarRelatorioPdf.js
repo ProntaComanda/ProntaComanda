@@ -658,7 +658,7 @@ export async function montarRelatorioPdf({
   y = tabelaTopProdutos(doc, y, topProdutos);
   y = tabelaStatus(doc, y, statusPedidos);
   if (estatisticas) y = secaoEstatisticas(doc, y, estatisticas, tipoDesvio);
-  if (equipe) y = secaoEquipe(doc, y, equipe, tipoDesvio);
+  if (equipe) secaoEquipe(doc, y, equipe, tipoDesvio);
   rodapes(doc, estabelecimento);
 
   return doc;
