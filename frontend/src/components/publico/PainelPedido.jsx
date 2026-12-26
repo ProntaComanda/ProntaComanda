@@ -143,8 +143,22 @@ export default function PainelPedido({
   // para perceber o pagamento e limpar a tela)
   useEffect(() => {
     if (!haAlgoAtivo) return;
-    const id = setInterval(atualizar, algoMudando ? INTERVALO_ATIVO_MS : INTERVALO_CALMO_MS);
-    return () => clearInterval(id);
+    // aba/app em segundo plano não consulta (poupa bateria e dados do cliente no
+    // celular); ao voltar pra tela, atualiza na hora em vez de esperar o próximo ciclo
+    const id = setInterval(
+      () => {
+        if (!document.hidden) atualizar();
+      },
+      algoMudando ? INTERVALO_ATIVO_MS : INTERVALO_CALMO_MS
+    );
+    const aoVoltar = () => {
+      if (!document.hidden) atualizar();
+    };
+    document.addEventListener('visibilitychange', aoVoltar);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', aoVoltar);
+    };
   }, [haAlgoAtivo, algoMudando, atualizar]);
 
   // lista de mesas: carrega quando o painel abre com itens no carrinho
@@ -173,6 +187,14 @@ export default function PainelPedido({
     setMesaId(id);
     gravar('sessionStorage', CHAVE_MESA, id);
   };
+
+  // Depois que um pedido deste aparelho é aceito numa mesa, trava automaticamente
+  // nela: os próximos pedidos vão sempre para a mesma mesa, sem deixar escolher
+  // outra por engano (ou de propósito) enquanto a conta continuar aberta.
+  useEffect(() => {
+    if (conta && mesaId !== conta.mesaId) escolherMesa(conta.mesaId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [conta?.mesaId]);
 
   const enviar = async () => {
     if (!mesaId) {
@@ -326,31 +348,40 @@ export default function PainelPedido({
               ))}
             </ul>
 
-            <p className="mb-2 text-sm font-semibold">Qual é a sua mesa?</p>
-            <div className="mb-1 grid grid-cols-4 gap-2 sm:grid-cols-6">
-              {mesas.map((m) => (
-                <button
-                  key={m._id}
-                  type="button"
-                  disabled={!m.aceitaPedido}
-                  onClick={() => escolherMesa(m._id)}
-                  aria-pressed={mesaId === m._id}
-                  className={cn(
-                    'h-10 rounded-md border text-sm font-semibold transition',
-                    mesaId === m._id
-                      ? 'border-primary bg-primary text-white'
-                      : 'border-line bg-muted text-ink hover:bg-tile',
-                    !m.aceitaPedido && 'cursor-not-allowed opacity-40'
-                  )}
-                >
-                  {String(m.numero).padStart(2, '0')}
-                </button>
-              ))}
-            </div>
-            {!mesas.length && !erro && <p className="text-sm text-ink-soft">Carregando mesas...</p>}
-            <p className="mb-4 text-xs text-ink-faint">
-              Confira o número da sua mesa. O garçom confirma o pedido antes de ele ir para a cozinha.
-            </p>
+            {conta ? (
+              <p className="mb-4 rounded-md bg-muted px-3 py-2 text-sm text-ink-soft">
+                Você já tem um pedido aceito na <strong>mesa {String(conta.mesaNumero).padStart(2, '0')}</strong>.
+                Este pedido vai automaticamente para essa mesa.
+              </p>
+            ) : (
+              <>
+                <p className="mb-2 text-sm font-semibold">Qual é a sua mesa?</p>
+                <div className="mb-1 grid grid-cols-4 gap-2 sm:grid-cols-6">
+                  {mesas.map((m) => (
+                    <button
+                      key={m._id}
+                      type="button"
+                      disabled={!m.aceitaPedido}
+                      onClick={() => escolherMesa(m._id)}
+                      aria-pressed={mesaId === m._id}
+                      className={cn(
+                        'h-10 rounded-md border text-sm font-semibold transition',
+                        mesaId === m._id
+                          ? 'border-primary bg-primary text-white'
+                          : 'border-line bg-muted text-ink hover:bg-tile',
+                        !m.aceitaPedido && 'cursor-not-allowed opacity-40'
+                      )}
+                    >
+                      {String(m.numero).padStart(2, '0')}
+                    </button>
+                  ))}
+                </div>
+                {!mesas.length && !erro && <p className="text-sm text-ink-soft">Carregando mesas...</p>}
+                <p className="mb-4 text-xs text-ink-faint">
+                  Confira o número da sua mesa. O garçom confirma o pedido antes de ele ir para a cozinha.
+                </p>
+              </>
+            )}
 
             <Input
               value={nomeCliente}
