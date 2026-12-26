@@ -35,6 +35,7 @@ import { ROTULO_STATUS_MESA } from './MesaCard';
 import AdicionarItemModal from './AdicionarItemModal';
 import EstornoModal from './EstornoModal';
 import PagamentoModal from './PagamentoModal';
+import NovaComandaModal from './NovaComandaModal';
 
 const TOM_STATUS = { livre: 'neutral', ocupada: 'ok', aguardando_fechamento: 'warning' };
 const pad = (n, tamanho) => String(n).padStart(tamanho, '0');
@@ -208,26 +209,43 @@ export default function PainelMesa({ mesa, sinal, podeDesconto, podeReabrir, onM
   const comandaDoModal = comandas?.find((c) => c._id === modal?.comandaId);
 
   // ---------- ações ----------
-  async function abrirComanda() {
+  async function abrirComanda(numeroEscolhido) {
     setAbrindo(true);
     try {
-      const { data } = await api.post('/comandas/abrir', { mesaId: mesa._id });
+      const { data } = await api.post('/comandas/abrir', {
+        mesaId: mesa._id,
+        ...(numeroEscolhido != null && { numero: numeroEscolhido }),
+      });
       onMesaMudou(data.mesa);
       toast.success(
         mesa.status === 'livre' ? 'Mesa aberta' : 'Comanda aberta',
         `Mesa ${numero} · Comanda #${pad(data.comanda.numero, 3)}`
       );
+      fecharModal();
       await carregar();
     } catch (err) {
+      if (numeroEscolhido != null) throw err; // deixa o modal mostrar o erro e continuar aberto
       toast.error('Não foi possível abrir a comanda', mensagemErro(err, 'Tente de novo.'));
     } finally {
       setAbrindo(false);
     }
   }
 
-  async function adicionarItem(dados) {
-    await api.post(`/comandas/${modal.comandaId}/itens`, dados);
-    toast.success('Item adicionado', `Comanda #${pad(comandaDoModal?.numero ?? 0, 3)}`);
+  // Mesa livre: abre direto (é sempre a primeira comanda, sem ambiguidade).
+  // Mesa já ocupada: pede o número da nova comanda em vez de só +1 sozinho.
+  function onClickNovaComanda() {
+    if (mesa.status === 'livre') return abrirComanda();
+    const sugerido = Math.max(0, ...(comandas ?? []).map((c) => c.numero)) + 1;
+    setModal({ tipo: 'novaComanda', numeroSugerido: sugerido });
+  }
+
+  async function adicionarItens({ itens }) {
+    await api.post(`/comandas/${modal.comandaId}/itens/lote`, { itens });
+    const qtd = itens.reduce((s, i) => s + i.quantidade, 0);
+    toast.success(
+      `${qtd} ${qtd === 1 ? 'item lançado' : 'itens lançados'}`,
+      `Comanda #${pad(comandaDoModal?.numero ?? 0, 3)}`
+    );
     fecharModal();
     await carregar();
   }
@@ -345,7 +363,7 @@ export default function PainelMesa({ mesa, sinal, podeDesconto, podeReabrir, onM
               <div className="flex flex-col items-center gap-2">
                 <Button
                   leftIcon={<IconPlus className="h-4 w-4" />}
-                  onClick={abrirComanda}
+                  onClick={() => abrirComanda()}
                   loading={abrindo}
                 >
                   Abrir mesa
@@ -381,7 +399,7 @@ export default function PainelMesa({ mesa, sinal, podeDesconto, podeReabrir, onM
                   variant="strong"
                   className="dark:bg-primary dark:text-white"
                   leftIcon={<IconPlus className="h-4 w-4" />}
-                  onClick={abrirComanda}
+                  onClick={onClickNovaComanda}
                   loading={abrindo}
                   disabled={mesa.status === 'aguardando_fechamento'}
                   title={
@@ -511,9 +529,16 @@ export default function PainelMesa({ mesa, sinal, podeDesconto, podeReabrir, onM
       )}
 
       {modal?.tipo === 'item' && comandaDoModal && (
-        <AdicionarItemModal comanda={comandaDoModal} onAdicionar={adicionarItem} onFechar={fecharModal} />
+        <AdicionarItemModal comanda={comandaDoModal} onAdicionar={adicionarItens} onFechar={fecharModal} />
       )}
       {modal?.tipo === 'estorno' && <EstornoModal item={modal.item} onConfirmar={estornarItem} onFechar={fecharModal} />}
+      {modal?.tipo === 'novaComanda' && (
+        <NovaComandaModal
+          numeroSugerido={modal.numeroSugerido}
+          onSalvar={abrirComanda}
+          onFechar={fecharModal}
+        />
+      )}
       {modal?.tipo === 'pagamento' && (modal.comandaId ? comandaDoModal : abertas.length > 0) && (
         <PagamentoModal
           titulo={modal.comandaId ? `Fechar comanda #${pad(comandaDoModal.numero, 3)}` : `Fechar mesa ${numero}`}

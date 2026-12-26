@@ -7,6 +7,7 @@ import ObservacaoProdutoModal from '../../components/garcom/ObservacaoProdutoMod
 import ProdutoLinha from '../../components/garcom/ProdutoLinha';
 import { Duracao } from '../../components/mesas/Cronometro';
 import { ROTULO_STATUS_MESA, TOM_STATUS_MESA } from '../../components/mesas/MesaCard';
+import NovaComandaModal from '../../components/mesas/NovaComandaModal';
 import {
   Badge,
   Button,
@@ -42,6 +43,7 @@ export default function Mesa() {
   const [erroCarga, setErroCarga] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [abrindoComanda, setAbrindoComanda] = useState(false);
+  const [modalNovaComanda, setModalNovaComanda] = useState(false);
   const [produtoObs, setProdutoObs] = useState(null); // produto cujo modal de observação está aberto
   const [confirmandoFechamento, setConfirmandoFechamento] = useState(false);
   const [solicitando, setSolicitando] = useState(false);
@@ -124,13 +126,20 @@ export default function Mesa() {
   const mesaFechada = mesa?.status === 'livre';
 
   // ---------- comandas ----------
-  const abrirNovaComanda = async () => {
+  // Mesa já ocupada (é o único caso em que este botão aparece): pede o
+  // número da comanda em vez de só +1 sozinho.
+  const abrirNovaComanda = async (numeroEscolhido) => {
     setAbrindoComanda(true);
     try {
-      const { data } = await api.post('/comandas/abrir', { mesaId });
+      const { data } = await api.post('/comandas/abrir', {
+        mesaId,
+        ...(numeroEscolhido != null && { numero: numeroEscolhido }),
+      });
       await carregarComandas();
       setComandaSelecionadaId(data.comanda._id);
+      setModalNovaComanda(false);
     } catch (err) {
+      if (numeroEscolhido != null) throw err; // deixa o modal mostrar o erro
       toast.error('Não foi possível abrir a comanda', mensagemErro(err, 'Tente de novo.'));
     } finally {
       setAbrindoComanda(false);
@@ -326,7 +335,7 @@ export default function Mesa() {
             {!aguardandoFechamento && (
               <button
                 type="button"
-                onClick={abrirNovaComanda}
+                onClick={() => setModalNovaComanda(true)}
                 disabled={abrindoComanda}
                 className="inline-flex h-9 shrink-0 items-center rounded-full border border-dashed border-line px-4 text-sm font-medium text-ink-soft transition hover:border-primary hover:text-primary disabled:opacity-50"
               >
@@ -416,6 +425,14 @@ export default function Mesa() {
             Solicitar fechamento da mesa
           </button>
         </div>
+      )}
+
+      {modalNovaComanda && (
+        <NovaComandaModal
+          numeroSugerido={Math.max(0, ...comandas.map((c) => c.numero)) + 1}
+          onSalvar={abrirNovaComanda}
+          onFechar={() => setModalNovaComanda(false)}
+        />
       )}
 
       {produtoObs && (
