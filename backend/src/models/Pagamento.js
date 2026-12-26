@@ -40,5 +40,6 @@ const pagamentoSchema = new Schema(
 );
 
 pagamentoSchema.index({ mesa: 1, createdAt: -1 });
+pagamentoSchema.index({ createdAt: 1 }); // faturamento por período (dashboard)
 
 module.exports = { Pagamento: model('Pagamento', pagamentoSchema) };
