@@ -1,5 +1,6 @@
-const mongoose = require('mongoose');
+require('dotenv').config();
 const argon2 = require('argon2');
+const mongoose = require('mongoose');
 const { Funcionario } = require('../src/models');
 const { normalizarCpf, validarCpf } = require('../src/utils/cpf');
 
@@ -9,14 +10,8 @@ const { normalizarCpf, validarCpf } = require('../src/utils/cpf');
   if (!process.env.SENHA || process.env.SENHA.length < 6) throw new Error('Senha muito curta (mínimo 6 caracteres).');
   await mongoose.connect(process.env.MONGO_URI);
   const senhaHash = await argon2.hash(process.env.SENHA);
-  const adm = await Funcionario.create({
-    nome: process.env.NOME,
-    cpf,
-    senhaHash,
-    perfil: 'administrador',
-  });
+  if (!process.env.NOME?.trim()) throw new Error('Informe o NOME do administrador.');
+  const adm = await Funcionario.create({ nome: process.env.NOME.trim(), cpf, senhaHash, perfil: 'administrador' });
   console.log('Administrador criado:', adm.nome, '| CPF:', adm.cpf);
   await mongoose.disconnect();
 })().catch((e) => { console.error('Erro:', e.message); process.exit(1); });
-
-// $script | docker compose exec -T -e NOME=$NOME -e CPF=$CPF -e SENHA=$SENHA backend node -
